@@ -1,93 +1,132 @@
-# Summon Object
+# Septim Kaleidoscope
 
-A Skyrim Special Edition SKSE plugin and Lua mod that adds custom Dragon Shouts for summoning random food, weapons, and world objects directly at your crosshair.
+**A magical spectrum of Septims for Skyrim.**
 
-## Overview
+Septim Kaleidoscope replaces the appearance of Skyrim's Septim coins
+with seven colorful textures and supports automatic kaleidoscopic color
+cycling during gameplay.
 
-With **Summon Object**, custom Dragon Shouts are dynamically registered at runtime without polluting or bloating your `.ess` save files. Simply equip one of the shouts in your Magic menu, aim where you want the item to appear, and shout to summon a random object from your configured pools.
+## Features
 
-## Included Shouts
+Seven coin colors are included:
 
-- **Summon Random Food:** Conjures a random food or drink item (such as Sweet Rolls, Cheese Wheels, Apple Pie, or Nord Mead) at your crosshair.
-- **Summon Random Weapon:** Conjures a random weapon (ranging from Iron Swords to Daedric gear and unique artifacts like Dawnbreaker or Chillrend) at your crosshair.
-- **Summon Mystery Item:** Conjures a surprise pick from the combined food and weapon pools at your crosshair.
+-   Red
+-   Green
+-   Blue
+-   White
+-   Black
+-   Pink
+-   Orange
+
+The mod uses runtime texture replacement through LuaLoader.
 
 ## Requirements
 
-- **Skyrim Special Edition** (1.6+ / Anniversary Edition or compatible runtime)
-- **SKSE64** matching your Skyrim runtime version
-- **Address Library for SKSE Plugins**
+-   Skyrim Special Edition (supported runtime version)
+-   SKSE64
+-   LuaLoader and its required runtime dependencies
+
+Install and configure the required dependencies before launching the
+game.
 
 ## Installation
 
-1. Install **SKSE64** and **Address Library for SKSE Plugins**.
-2. Install this mod using your preferred mod manager (Mod Organizer 2 or Vortex), or extract the archive directly into your Skyrim `Data/` directory.
-3. Launch Skyrim through the SKSE loader (`skse64_loader.exe`).
+1.  Install **Septim Kaleidoscope** through Mod Organizer 2 (MO2).
+2.  Rename the installed MO2 mod folder to **`KAL`**. The Lua
+    configuration below expects this exact folder name.
+3.  Make sure all seven `.dds` files are directly inside the mod's
+    `Textures` folder.
+4.  Ensure the mod is enabled in MO2.
+5.  Install and enable SKSE64 and LuaLoader.
+6.  Launch Skyrim through MO2.
 
-## How to Use
+### Expected MO2 mod folder
 
-1. Load an existing save or start a new game—the custom shouts are unlocked automatically.
-2. Open the **Magic -> Shouts** menu and equip **Summon Random Food**, **Summon Random Weapon**, or **Summon Mystery Item**.
-3. Aim at the ground, table, or area where you want the object to appear.
-4. Use the shout to spawn a random item at your crosshair.
-
-## Customization (`main.lua`)
-
-You can customize the item pools, add new Form IDs, or create brand-new shouts by editing `main.lua` in any text editor:
-
-```lua
-local FOODS = {
-    { id = 0x00064B3D, name = "Sweet Roll" },
-    { id = 0x00064B33, name = "Goat Cheese Wheel" },
-    { id = 0x00064B34, name = "Eidar Cheese Wheel" }
-}
-
-Player.RegisterCustomShout(
-    "Summon Random Food",
-    "Summons a random food or drink item at your crosshair.",
-    function()
-        local pick = FOODS[math.random(#FOODS)]
-        Player.PlaceObjectAtCrosshair(pick.id)
-    end
-)
+``` text
+KAL/
+├── Textures/
+│   ├── coin01_red.dds
+│   ├── coin01_green.dds
+│   ├── coin01_blue.dds
+│   ├── coin01_white.dds
+│   ├── coin01_black.dds
+│   ├── coin01_pink.dds
+│   └── coin01_orange.dds
+└── [Lua script location, as configured for your LuaLoader setup]
 ```
 
-### Popular Base-Game Form IDs
+MO2 exposes the files in `KAL/Textures` to the game as:
 
-| Form ID | Object |
-| :--- | :--- |
-| `0x00064B3D` | Sweet Roll |
-| `0x00064B33` | Goat Cheese Wheel |
-| `0x00064B34` | Eidar Cheese Wheel |
-| `0x000139B9` | Daedric Sword |
-| `0x0004E4EE` | Dawnbreaker |
-| `0x000F3923` | Treasure Chest (Empty) |
+``` text
+Data/Textures/coin01_red.dds
+Data/Textures/coin01_green.dds
+Data/Textures/coin01_blue.dds
+Data/Textures/coin01_white.dds
+Data/Textures/coin01_black.dds
+Data/Textures/coin01_pink.dds
+Data/Textures/coin01_orange.dds
+```
 
-> **Tip:** You can find any item or object's Form ID in-game by opening the console (`~`) and typing `help "object name" 0`.
+## Required configuration: `main.lua`
 
-## Building from Source
+**You must configure the texture directory in `main.lua` before using
+the mod.**
 
-- Built with **C++23**, **Xmake**, and **CommonLibSSE-NG** + **sol2**.
-- Ensure `SKSE` / `CommonLibSSE-NG` dependencies are configured in `xmake.lua` before building.
+Find the `textureDirectory` setting and replace the placeholders with
+the correct values for your Windows and MO2 installation:
 
-## License
+``` lua
+local textureDirectory =
+    "C:\\Users\\{username}\\AppData\\Local\\ModOrganizer\\{Skyrim MO2 directory}\\mods\\KAL\\Textures"
+```
 
-Copyright (c) 2026 Dovah Engineer. All Rights Reserved.
+Replace:
 
-1. Permissions
-You are permitted to:
-  a. Download and use this software for personal, non-commercial use from the official distribution channel(s) authorized by the copyright holder.
-  b. View the source code on the official public repository for learning, inspection, or debugging purposes.
-  c. Fork the official repository and submit Pull Requests or issue reports solely for the purpose of contributing improvements back to the official project.
+-   `{username}` with your Windows account username.
+-   `{Skyrim MO2 directory}` with the directory containing your Skyrim
+    MO2 instance.
 
-2. Restrictions
-Without explicit prior written permission from the copyright holder, you may NOT:
-  a. Redistribute, re-upload, mirror, or publish this software, its source code, or compiled binaries on any website, mod hub, package registry, or other channel.
-  b. Distribute modified versions, derivative works, or bundled packs containing this software.
-  c. Sell, rent, sublicense, or otherwise commercially exploit this software or any part of it.
+For example:
 
-3. Contributions
-By submitting a Pull Request, patch, or other contribution to the official repository, you agree that the copyright holder is granted a perpetual, worldwide, royalty-free, irrevocable license to use, modify, integrate, and distribute your contribution as part of this project under this license.
+``` lua
+local textureDirectory =
+    "C:\\Users\\Alex\\AppData\\Local\\ModOrganizer\\Skyrim Special Edition MODS\\mods\\KAL\\Textures"
+```
 
-4. Disclaimer
-THIS SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY, FITNESS FOR A PARTICULAR PURPOSE, AND NONINFRINGEMENT. IN NO EVENT SHALL THE COPYRIGHT HOLDER BE LIABLE FOR ANY CLAIM, DAMAGES, OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT, OR OTHERWISE, ARISING FROM, OUT OF, OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE SOFTWARE.
+Keep the double backslashes (`\\`) in the Lua string. Confirm that the
+resulting directory exists and contains all seven DDS files.
+
+**Important:** If you rename the MO2 mod folder from `KAL`, update the
+path in `main.lua` to match.
+
+## Troubleshooting
+
+### Textures are not found
+
+-   Check that the MO2 mod is enabled.
+-   Confirm that the installed mod folder is named `KAL`, or update the
+    Lua path to match its actual name.
+-   Check that all seven DDS files are inside the `Textures` folder.
+-   Verify the full `textureDirectory` path in `main.lua`.
+-   Launch Skyrim through MO2 so its virtual file system is active.
+
+### Septims do not change appearance
+
+-   Confirm that SKSE64 and LuaLoader are installed and loading
+    correctly.
+-   Check the LuaLoader log for errors.
+-   Confirm that the Lua script is being loaded and its `SaveLoaded`
+    event is running.
+
+## Compatibility
+
+Mods that alter Septim meshes, shader materials, or coin textures may
+conflict with this mod. Compatibility with every such mod has not been
+tested.
+
+## Credits
+
+Created by the mod author.
+
+When reporting an issue, include your LuaLoader log and details of your
+MO2 installation.
