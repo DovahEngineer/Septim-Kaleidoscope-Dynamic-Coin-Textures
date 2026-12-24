@@ -6,9 +6,9 @@
 
 #include "BindingManager.h"
 
-void BindingManager::Register(sol::state& lua)
+void BindingManager::Register(sol::state& lua, const std::string& mod)
 {
-    // Player::Register(lua);
+    Player::Register(lua, mod);
     SeptimTexture::Register(lua);
 
     LOG_INFO("[BindingManager]: Bindings registered successfully.");

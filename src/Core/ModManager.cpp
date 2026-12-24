@@ -31,7 +31,9 @@ void ModManager::LoadMods(const std::filesystem::path& directory)
 {
     loadedMods.clear();
 
-    // Player::RegisterForEvents();
+    if (auto* eventSource = RE::ScriptEventSourceHolder::GetSingleton()) {
+        eventSource->AddEventSink(Player::SpellCastEventSink::GetSingleton());
+    }
     SeptimTexture::RegisterForEvents();
 
     if (!std::filesystem::exists(directory)) {

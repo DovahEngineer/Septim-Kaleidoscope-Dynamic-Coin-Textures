@@ -2,122 +2,6 @@
 
 namespace Player
 {
-    // Helper to remove a TESShout from an Actor's TESSpellList (which holds both spells and shouts)
-    // UNUSED
-    void RemoveShoutFromActor(RE::Actor *a_actor, RE::TESShout *a_shout)
-    {
-        if (!a_actor || !a_shout)
-        {
-            return;
-        }
-
-        auto *base = a_actor->GetActorBase();
-
-        if (base && base->actorEffects)
-        {
-            auto *spellData = base->actorEffects;
-
-            if (spellData->shouts && spellData->numShouts > 0)
-            {
-                for (std::uint32_t i = 0; i < spellData->numShouts; ++i)
-                {
-                    if (spellData->shouts[i] == a_shout)
-                    {
-                        // Shift remaining elements left
-                        for (std::uint32_t j = i; j + 1 < spellData->numShouts; ++j)
-                        {
-                            spellData->shouts[j] = spellData->shouts[j + 1];
-                        }
-
-                        spellData->shouts[spellData->numShouts - 1] = nullptr;
-                        --spellData->numShouts;
-
-                        break;
-                    }
-                }
-            }
-        }
-    }
-
-    // UNUSED
-    void OnPreSaveGame()
-    {
-        auto *player = RE::PlayerCharacter::GetSingleton();
-        if (!player)
-        {
-            return;
-        }
-
-        std::scoped_lock lock(g_customShoutsMutex);
-        auto &runtimeData = player->GetActorRuntimeData();
-
-        for (auto &entry : g_customShouts)
-        {
-            if (!entry.shout)
-            {
-                continue;
-            }
-
-            // 1. Clear selectedPower directly if this shout is currently equipped
-            if (runtimeData.selectedPower == entry.shout)
-            {
-                entry.wasEquippedBeforeSave = true;
-                runtimeData.selectedPower = nullptr;
-            }
-            else
-            {
-                entry.wasEquippedBeforeSave = false;
-            }
-
-            // 2. Remove from the player's TESSpellList::SpellData shouts array
-            RemoveShoutFromActor(player, entry.shout);
-        }
-    }
-
-    // UNUSED
-    void OnPostSaveGame()
-    {
-        auto *player = RE::PlayerCharacter::GetSingleton();
-        auto *equipMgr = RE::ActorEquipManager::GetSingleton();
-
-        if (!player)
-        {
-            return;
-        }
-
-        std::scoped_lock lock(g_customShoutsMutex);
-
-        for (auto &entry : g_customShouts)
-        {
-            if (!entry.shout)
-            {
-                continue;
-            }
-
-            // 1. Re-add the shout back to the player
-            player->AddShout(entry.shout);
-
-            // 2. Re-equip if it was equipped right before saving
-            if (entry.wasEquippedBeforeSave && equipMgr)
-            {
-                equipMgr->EquipShout(player, entry.shout);
-                entry.wasEquippedBeforeSave = false;
-            }
-        }
-    }
-
-    void ClearCustomShoutsOnLoad()
-    {
-        {
-            std::scoped_lock lock(g_customShoutsMutex);
-            g_customShouts.clear();
-        }
-        {
-            std::scoped_lock lock(g_shoutCallbacksMutex);
-            g_shoutSpellCallbacks.clear();
-        }
-    }
-
     void PlayShortMagicSound()
     {
         auto *player = RE::PlayerCharacter::GetSingleton();
@@ -199,158 +83,7 @@ namespace Player
             "[Player]: PlayShortMagicSound: No release sound found");
     }
 
-    // ---------------------------------------------------------------------------
-    // Put this helper ABOVE Player::Register() in Player.cpp (inside namespace Player)
-    // Verify member names against your CommonLibSSE fork (marked with VERIFY).
-    // ---------------------------------------------------------------------------
-
-    constexpr std::array<const char *, 3> kWordNames{"S", "I", "N"};
-    constexpr std::array<const char *, 3> kWordTranslations{"Summon", "Item", "Now"};
-
-    // Must run on the game's main thread (called from an SKSE task).
-    RE::FormID CreateCustomShout(const std::string &a_name,
-                                 const std::string &a_description,
-                                 const sol::protected_function &a_onCast)
-    {
-        auto *player = RE::PlayerCharacter::GetSingleton();
-        auto *templateShout = RE::TESForm::LookupByID<RE::TESShout>(0x00013E07);
-        auto *templateMGEF = RE::TESForm::LookupByID<RE::EffectSetting>(0x0004DBA3); // VERIFY: prefer an inert (Script/no-op archetype) MGEF
-
-        if (!player || !templateShout || !templateMGEF)
-        {
-            LOG_ERROR("[Player]: CreateCustomShout: Missing player, template shout, or template MGEF");
-            return 0;
-        }
-
-        // 0. De-duplicate by name so repeated Lua calls don't stack shouts
-        {
-            std::scoped_lock lock(g_customShoutsMutex);
-            for (auto &entry : g_customShouts)
-            {
-                if (entry.shout && entry.shout->GetFullName() &&
-                    a_name == entry.shout->GetFullName())
-                {
-                    return entry.shout->GetFormID();
-                }
-            }
-        }
-
-        // 1. Build EVERYTHING first. Nothing global is touched until all steps succeed.
-        RE::TESForm *shoutForm = templateShout->CreateDuplicateForm(false, nullptr);
-        auto *customShout = shoutForm ? shoutForm->As<RE::TESShout>() : nullptr;
-
-        RE::TESForm *mgefForm = templateMGEF->CreateDuplicateForm(false, nullptr);
-        auto *customMGEF = mgefForm ? mgefForm->As<RE::EffectSetting>() : nullptr;
-
-        if (!customShout || !customMGEF || customShout->GetFormID() == 0 || customMGEF->GetFormID() == 0)
-        {
-            LOG_ERROR("[Player]: CreateCustomShout: Failed to duplicate shout/MGEF");
-            return 0;
-        }
-
-        customShout->formFlags |= RE::TESForm::RecordFlags::kTemporary;
-        customShout->SetFullName(a_name.c_str());
-        customShout->descriptionText.id = 0; // VERIFY: field name / how TESDescription resolves text in your fork
-        customShout->menuDispObject = templateShout->menuDispObject;
-
-        customMGEF->formFlags |= RE::TESForm::RecordFlags::kTemporary;
-        customMGEF->SetFullName(a_name.c_str());
-        customMGEF->magicItemDescription = a_description.c_str();
-        customMGEF->data.flags.set(RE::EffectSetting::EffectSettingData::Flag::kNoDuration,
-                                   RE::EffectSetting::EffectSettingData::Flag::kNoMagnitude,
-                                   RE::EffectSetting::EffectSettingData::Flag::kNoArea);
-        customMGEF->data.flags.reset(RE::EffectSetting::EffectSettingData::Flag::kHostile,
-                                     RE::EffectSetting::EffectSettingData::Flag::kDetrimental);
-        customMGEF->data.delivery = RE::MagicSystem::Delivery::kSelf;
-
-        std::array<RE::TESWordOfPower *, 3> newWords{};
-        std::array<RE::SpellItem *, 3> newSpells{};
-
-        for (std::size_t i = 0; i < 3; ++i)
-        {
-            const auto &srcVar = templateShout->variations[i];
-            if (!srcVar.word || !srcVar.spell)
-            {
-                LOG_ERROR("[Player]: CreateCustomShout: Template variation {} incomplete", i);
-                return 0;
-            }
-
-            // Own Word of Power (otherwise you unlock/rename the real FUS RO DAH words)
-            auto *wordForm = srcVar.word->CreateDuplicateForm(false, nullptr);
-            auto *word = wordForm ? wordForm->As<RE::TESWordOfPower>() : nullptr;
-            if (!word)
-            {
-                LOG_ERROR("[Player]: CreateCustomShout: Failed to duplicate word {}", i);
-                return 0;
-            }
-            word->formFlags |= RE::TESForm::RecordFlags::kTemporary;
-            word->SetFullName(kWordNames[i]);
-            word->translation = kWordTranslations[i];
-
-            auto *spellForm = srcVar.spell->CreateDuplicateForm(false, nullptr);
-            auto *spell = spellForm ? spellForm->As<RE::SpellItem>() : nullptr;
-            if (!spell || spell->GetFormID() == 0)
-            {
-                LOG_ERROR("[Player]: CreateCustomShout: Failed to duplicate spell {}", i);
-                return 0;
-            }
-            spell->formFlags |= RE::TESForm::RecordFlags::kTemporary;
-            spell->SetFullName(kWordNames[i]);
-            spell->descriptionText.id = 0; // VERIFY
-            spell->data.spellType = RE::MagicSystem::SpellType::kVoicePower;
-            spell->effects.clear();
-
-            // Allocate with the GAME allocator: the game frees Effects when the spell dies
-            auto *effect = RE::malloc<RE::Effect>(); // VERIFY: RE::malloc<T>() exists in your fork
-            new (effect) RE::Effect();
-            effect->baseEffect = customMGEF;
-            effect->effectItem.magnitude = 0.0f;
-            effect->effectItem.duration = 0;
-            effect->effectItem.area = 0;
-            spell->effects.push_back(effect);
-
-            newWords[i] = word;
-            newSpells[i] = spell;
-        }
-
-        // 2. Commit: only now touch shared/global state
-        for (std::size_t i = 0; i < 3; ++i)
-        {
-            auto &dstVar = customShout->variations[i];
-            dstVar.word = newWords[i];
-            dstVar.spell = newSpells[i];
-            dstVar.recoveryTime = 2.0f;
-        }
-
-        {
-            std::scoped_lock lock(g_shoutCallbacksMutex);
-            for (auto *spell : newSpells)
-            {
-                g_shoutSpellCallbacks[spell->GetFormID()] = a_onCast;
-            }
-        }
-        {
-            std::scoped_lock lock(g_customShoutsMutex);
-            g_customShouts.push_back({customShout, false});
-        }
-
-        for (auto *word : newWords)
-        {
-            player->UnlockWord(word);
-        }
-
-        player->AddShout(customShout);
-
-        LOG_INFO("[Player]: CreateCustomShout: Created '{}' (FormID {:08X})", a_name, customShout->GetFormID());
-        return customShout->GetFormID();
-    }
-
-    // ---------------------------------------------------------------------------
-    // Replace the old RegisterCustomShout binding inside Register() with this:
-    // Lua: Player.RegisterCustomShout("Name", "Description", onCast [, onCreated(formID)])
-    // ---------------------------------------------------------------------------
-
-    void Register(sol::state &lua)
+    void Register(sol::state &lua, const std::string &mod)
     {
         auto playerCharacter = lua.create_table();
 
@@ -702,153 +435,35 @@ namespace Player
                 return inventoryList;
             });
 
+        // Lua: Player.RegisterCustomShout("Name", "Description", onCast [, onCreated(formID)])
         playerCharacter.set_function(
-            "RegisterCustomShoutEx",
-            [](std::string a_shoutName, std::string a_description, sol::protected_function a_onCastCallback) -> RE::FormID
+            "RegisterCustomShout",
+            [mod](std::string a_name,
+                  std::string a_description,
+                  sol::protected_function a_onCast,
+                  sol::optional<sol::protected_function> a_onCreated) -> bool
             {
-                auto *player = RE::PlayerCharacter::GetSingleton();
-                auto *templateShout = RE::TESForm::LookupByID<RE::TESShout>(0x00013E07);     // Unrelenting Force
-                auto *templateMGEF = RE::TESForm::LookupByID<RE::EffectSetting>(0x0004DBA3); // Soul Trap MGEF
+                const RE::FormID id = RegisterCustomShout(mod, std::move(a_name), std::move(a_description), std::move(a_onCast));
 
-                if (!player || !templateShout || !templateMGEF)
+                if (a_onCreated && a_onCreated->valid())
                 {
-                    LOG_ERROR("[PlayerCharacter]: RegisterCustomShout: Missing player, template shout, or template MGEF");
-                    return 0;
-                }
-
-                // 1. Duplicate TESShout and clear its Skyrim.esm string table ID
-                auto *newShoutForm = templateShout->CreateDuplicateForm(false, nullptr);
-                auto *customShout = newShoutForm ? newShoutForm->As<RE::TESShout>() : nullptr;
-                if (!customShout)
-                {
-                    LOG_ERROR("[PlayerCharacter]: RegisterCustomShout: Failed to duplicate TESShout");
-                    return 0;
-                }
-
-                customShout->formFlags |= RE::TESForm::RecordFlags::kTemporary;
-                customShout->SetFullName(a_shoutName.c_str());
-                customShout->descriptionText.id = 0; // Forces UI fallback to MGEF magicItemDescription
-                customShout->menuDispObject = templateShout->menuDispObject;
-
-                // 2. Duplicate EffectSetting once and store the description directly in RAM
-                auto *newMGEFForm = templateMGEF->CreateDuplicateForm(false, nullptr);
-                auto *customMGEF = newMGEFForm ? newMGEFForm->As<RE::EffectSetting>() : nullptr;
-                if (!customMGEF)
-                {
-                    LOG_ERROR("[PlayerCharacter]: RegisterCustomShout: Failed to duplicate EffectSetting");
-                    return 0;
-                }
-                customMGEF->formFlags |= RE::TESForm::RecordFlags::kTemporary;
-
-                customMGEF->SetFullName(a_shoutName.c_str());
-                customMGEF->magicItemDescription = a_description.c_str();
-                // Ensure zero magnitude/duration values don't render unwanted numbers if tags exist
-                customMGEF->data.flags.set(RE::EffectSetting::EffectSettingData::Flag::kNoDuration);
-                customMGEF->data.flags.set(RE::EffectSetting::EffectSettingData::Flag::kNoMagnitude);
-                customMGEF->data.flags.set(RE::EffectSetting::EffectSettingData::Flag::kNoArea);
-                customMGEF->data.flags.reset(RE::EffectSetting::EffectSettingData::Flag::kHostile);
-                customMGEF->data.flags.reset(RE::EffectSetting::EffectSettingData::Flag::kDetrimental);
-                customMGEF->data.delivery = RE::MagicSystem::Delivery::kSelf;
-
-                std::array<std::string, 3> words = {"S", "I", "N"};
-                std::array<std::string, 3> translations = {"Summon", "Item", "Now"};
-
-                // 3. Copy variations (word + spell) and attach customMGEF
-                for (int i = 0; i < 3; ++i)
-                {
-                    const RE::TESShout::Variation &srcVar = templateShout->variations[i];
-                    auto &dstVar = customShout->variations[i];
-
-                    dstVar.word = srcVar.word;
-                    dstVar.recoveryTime = 2.0f;
-
-                    player->UnlockWord(dstVar.word);
-
-                    if (srcVar.spell)
+                    auto result = (*a_onCreated)(id);
+                    if (!result.valid())
                     {
-                        if (auto *dupSpellForm = srcVar.spell->CreateDuplicateForm(false, nullptr))
-                        {
-                            dupSpellForm->formFlags |= RE::TESForm::RecordFlags::kTemporary;
-
-                            if (auto *customWordSpell = dupSpellForm->As<RE::SpellItem>())
-                            {
-                                customWordSpell->formFlags |= RE::TESForm::RecordFlags::kTemporary;
-                                customWordSpell->SetFullName(words[i].c_str());
-                                customWordSpell->descriptionText.id = 0; // Clear spell DESC ID too
-                                customWordSpell->data.spellType = RE::MagicSystem::SpellType::kVoicePower;
-                                customWordSpell->effects.clear();
-
-                                auto *effect = new RE::Effect();
-                                effect->baseEffect = customMGEF;
-                                effect->effectItem.magnitude = 0.0f;
-                                effect->effectItem.duration = 0;
-                                effect->effectItem.area = 0;
-                                customWordSpell->effects.push_back(effect);
-
-                                dstVar.spell = customWordSpell;
-                                {
-                                    std::scoped_lock lock(Player::g_shoutCallbacksMutex);
-                                    Player::g_shoutSpellCallbacks[customWordSpell->GetFormID()] = a_onCastCallback;
-                                }
-                            }
-                        }
+                        sol::error err = result;
+                        LOG_ERROR("[PlayerCharacter]: RegisterCustomShout onCreated error: {}", err.what());
                     }
                 }
 
-                {
-                    std::scoped_lock lock(Player::g_customShoutsMutex);
-                    // Optional: check if already registered and clean up if needed
-                    Player::g_customShouts.push_back({customShout, false});
-                }
-
-                // 4. Teach the shout to the player
-                player->AddShout(customShout);
-
-                LOG_INFO("[PlayerCharacter]: RegisterCustomShout: Created '{}' (FormID {:08X})",
-                         a_shoutName, customShout->GetFormID());
-                return customShout->GetFormID();
+                return id != 0;
             });
 
+        // Same shout, but returns the FormID directly
         playerCharacter.set_function(
-            "RegisterCustomShout",
-            [](std::string a_shoutName,
-               std::string a_description,
-               sol::protected_function a_onCastCallback,
-               sol::optional<sol::protected_function> a_onCreated) -> bool
+            "RegisterCustomShoutEx",
+            [mod](std::string a_name, std::string a_description, sol::protected_function a_onCast) -> RE::FormID
             {
-                if (!a_onCastCallback.valid())
-                {
-                    LOG_ERROR("[PlayerCharacter]: RegisterCustomShout: onCast callback is not a valid function");
-                    return false;
-                }
-
-                auto *taskInterface = SKSE::GetTaskInterface();
-                if (!taskInterface)
-                {
-                    return false;
-                }
-
-                // All form creation / AddShout / UnlockWord happens on the main thread
-                taskInterface->AddTask(
-                    [name = std::move(a_shoutName),
-                     desc = std::move(a_description),
-                     onCast = std::move(a_onCastCallback),
-                     onCreated = std::move(a_onCreated)]() mutable
-                    {
-                        const RE::FormID id = CreateCustomShout(name, desc, onCast);
-
-                        if (onCreated && onCreated->valid())
-                        {
-                            auto result = (*onCreated)(id);
-                            if (!result.valid())
-                            {
-                                sol::error err = result;
-                                LOG_ERROR("[PlayerCharacter]: RegisterCustomShout onCreated error: {}", err.what());
-                            }
-                        }
-                    });
-
-                return true;
+                return RegisterCustomShout(mod, std::move(a_name), std::move(a_description), std::move(a_onCast));
             });
 
         // Spawns a container (RE::TESObjectCONT) at the player's crosshair hit point
