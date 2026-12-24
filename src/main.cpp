@@ -11,6 +11,14 @@ namespace
     std::filesystem::path modsDirectory;
 
     bool modsLoaded = false;
+
+    // Runs the scripts from disk again, so edits apply on the next load.
+    // Call after Player::OnPostLoadGame(true), which drops the old Lua callbacks.
+    void ReloadMods()
+    {
+        modManager->LoadMods(modsDirectory);
+        modManager->DispatchEvent("DataLoaded");
+    }
 }
 
 void OnSKSEMessage(SKSE::MessagingInterface::Message* a_msg)
@@ -59,6 +67,7 @@ void OnSKSEMessage(SKSE::MessagingInterface::Message* a_msg)
             Player::OnPostLoadGame(success);
 
             if (modsLoaded && success) {
+                ReloadMods();
                 modManager->DispatchEvent("SaveLoaded");
             }
 
@@ -70,6 +79,7 @@ void OnSKSEMessage(SKSE::MessagingInterface::Message* a_msg)
             Player::OnPostLoadGame(true);
 
             if (modsLoaded) {
+                ReloadMods();
                 modManager->DispatchEvent("NewGame");
             }
 

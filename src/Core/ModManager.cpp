@@ -30,6 +30,7 @@ void ModManager::DispatchEvent(const std::string& eventName)
 void ModManager::LoadMods(const std::filesystem::path& directory)
 {
     loadedMods.clear();
+    SeptimTexture::ClearSeptimTexture(); // a color cycle outlives the script that started it
 
     if (auto* eventSource = RE::ScriptEventSourceHolder::GetSingleton()) {
         eventSource->AddEventSink(Player::SpellCastEventSink::GetSingleton());
