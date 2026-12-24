@@ -39,7 +39,7 @@ bool ModInstance::Initialize()
             sol::lib::debug,
             sol::lib::utf8);
 
-        BindingManager::Register(*lua);
+        BindingManager::Register(*lua, directory.filename().string());
 
         initialized = true;
 
@@ -242,6 +242,11 @@ void ModInstance::Shutdown()
     if (!initialized && !lua)
     {
         return;
+    }
+
+    if (lua)
+    {
+        Player::ForgetCustomShouts(lua->lua_state());
     }
 
     eventHandlers.clear();

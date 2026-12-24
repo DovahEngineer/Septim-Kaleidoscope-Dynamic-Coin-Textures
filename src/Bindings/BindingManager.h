@@ -6,5 +6,5 @@
 class BindingManager
 {
 public:
-    static void Register(sol::state& lua);
+    static void Register(sol::state& lua, const std::string& mod);
 };

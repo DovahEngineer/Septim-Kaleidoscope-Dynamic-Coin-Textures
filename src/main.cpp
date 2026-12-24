@@ -38,11 +38,14 @@ void OnSKSEMessage(SKSE::MessagingInterface::Message* a_msg)
 
         case SKSE::MessagingInterface::kSaveGame:
         {
+            Player::OnSaveGame();
             break;
         }
 
         case SKSE::MessagingInterface::kPreLoadGame:
         {
+            Player::OnPreLoadGame();
+
             if (modsLoaded) {
                 modManager->DispatchEvent("PreLoadGame");
             }
@@ -52,7 +55,10 @@ void OnSKSEMessage(SKSE::MessagingInterface::Message* a_msg)
 
         case SKSE::MessagingInterface::kPostLoadGame:
         {
-            if (modsLoaded) {
+            const bool success = a_msg->data != nullptr;
+            Player::OnPostLoadGame(success);
+
+            if (modsLoaded && success) {
                 modManager->DispatchEvent("SaveLoaded");
             }
 
@@ -61,6 +67,8 @@ void OnSKSEMessage(SKSE::MessagingInterface::Message* a_msg)
 
         case SKSE::MessagingInterface::kNewGame:
         {
+            Player::OnPostLoadGame(true);
+
             if (modsLoaded) {
                 modManager->DispatchEvent("NewGame");
             }
@@ -88,6 +96,8 @@ SKSEPluginLoad(const SKSE::LoadInterface* skse)
     modsDirectory =
         std::filesystem::current_path() /
         "Data" / "SKSE" / "Plugins" / "Mods";
+
+    Player::RegisterShoutSerialization();
 
     auto messaging = SKSE::GetMessagingInterface();
     
