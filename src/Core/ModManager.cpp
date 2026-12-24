@@ -29,7 +29,7 @@ void ModManager::DispatchEvent(const std::string& eventName)
 
 void ModManager::LoadMods(const std::filesystem::path& directory)
 {
-    loadedMods.clear();
+    auto previousMods = std::exchange(loadedMods, {});
     SeptimTexture::ClearSeptimTexture(); // a color cycle outlives the script that started it
 
     if (auto* eventSource = RE::ScriptEventSourceHolder::GetSingleton()) {
@@ -49,7 +49,19 @@ void ModManager::LoadMods(const std::filesystem::path& directory)
             continue;
         }
 
-        LoadMod(entry.path());
+        if (LoadMod(entry.path())) {
+            continue;
+        }
+
+        // A script that no longer runs keeps its last working version
+        auto previous = std::ranges::find_if(previousMods, [&](const auto& mod) {
+            return mod && mod->directory == entry.path();
+        });
+
+        if (previous != previousMods.end()) {
+            LOG_WARN("[ModManager]: Keeping the last working version of mod: {}", (*previous)->name);
+            loadedMods.push_back(std::move(*previous));
+        }
     }
 
     LOG_INFO("[ModManager]: Finished loading Mods. Loaded: {}", loadedMods.size());
