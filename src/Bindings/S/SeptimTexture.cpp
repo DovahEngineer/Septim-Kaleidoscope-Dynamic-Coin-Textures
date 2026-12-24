@@ -22,11 +22,13 @@ namespace SeptimTexture
 
     std::atomic<bool> g_enabled{false};
     std::string g_diffusePath;                      // only touched on the main thread
+    std::string g_originalDiffuse;                  // the coin's own texture, only touched on the main thread
     RE::NiPointer<RE::BSShaderTextureSet> g_texSet; // NiObject, not a form: safe to hold across loads
 
     namespace
     {
-        std::thread g_animationThread;
+        // Never destroyed: a running std::thread destroyed at game exit calls std::terminate and crashes
+        std::thread &g_animationThread = *new std::thread;
 
         std::mutex g_animationMutex;
         std::mutex g_waitMutex;
@@ -42,7 +44,11 @@ namespace SeptimTexture
     {
         LOG_INFO("[SeptimTexture] Stopping texture animation.");
 
-        g_stopAnimation = true;
+        {
+            // Without the lock the worker can miss this and sleep out its full interval
+            std::lock_guard<std::mutex> lock(g_waitMutex);
+            g_stopAnimation = true;
+        }
         g_waitCondition.notify_all();
 
         if (g_animationThread.joinable())
@@ -181,6 +187,10 @@ namespace SeptimTexture
                 const char *path = a_original->GetTexturePath(slot); // VERIFY signature in your fork
                 if (path && path[0] != '\0')
                 {
+                    if (slot == RE::BSTextureSet::Texture::kDiffuse && g_originalDiffuse.empty())
+                    {
+                        g_originalDiffuse = path;
+                    }
                     set->SetTexturePath(slot, path);
                 }
             }
@@ -325,28 +335,8 @@ namespace SeptimTexture
         holder->AddEventSink<RE::TESObjectLoadedEvent>(sink);
     }
 
-    void SetSeptimTexture(std::string_view a_diffusePath)
+    void ApplySeptimTexture(const std::string &path)
     {
-        LOG_INFO("[SeptimTexture] SetSeptimTexture called. Path: '{}'", a_diffusePath);
-
-        auto *tasks = SKSE::GetTaskInterface();
-
-        if (!tasks)
-        {
-            LOG_ERROR("[SeptimTexture] SKSE TaskInterface unavailable.");
-            return;
-        }
-
-        if (a_diffusePath.empty())
-        {
-            LOG_WARN("[SeptimTexture] Diffuse texture path is empty.");
-            return;
-        }
-
-        LOG_INFO("[SeptimTexture] Scheduling texture replacement task.");
-
-        tasks->AddTask([path = NormalizePath(a_diffusePath)]()
-                       {
         LOG_INFO("[SeptimTexture] Game-thread task started.");
         LOG_INFO("[SeptimTexture] Normalized texture path: '{}'", path);
 
@@ -423,12 +413,52 @@ namespace SeptimTexture
             septimCount,
             patchedCount,
             unloadedCount
-        ); });
+        );
+    }
+
+    void SetSeptimTexture(std::string_view a_diffusePath)
+    {
+        LOG_INFO("[SeptimTexture] SetSeptimTexture called. Path: '{}'", a_diffusePath);
+
+        auto *tasks = SKSE::GetTaskInterface();
+
+        if (!tasks)
+        {
+            LOG_ERROR("[SeptimTexture] SKSE TaskInterface unavailable.");
+            return;
+        }
+
+        if (a_diffusePath.empty())
+        {
+            LOG_WARN("[SeptimTexture] Diffuse texture path is empty.");
+            return;
+        }
+
+        LOG_INFO("[SeptimTexture] Scheduling texture replacement task.");
+
+        tasks->AddTask([path = NormalizePath(a_diffusePath)]()
+                       { ApplySeptimTexture(path); });
     }
 
     void ClearSeptimTexture()
     {
-        g_enabled = false; // already-patched 3D reverts the next time it is rebuilt (cell reload / save load)
+        {
+            std::lock_guard<std::mutex> lock(g_animationMutex);
+            StopSeptimTextures();
+        }
+
+        // Newly placed coins keep the last color even after a save reload, so put the original texture back.
+        // Queued, so it runs after a texture change the worker has already scheduled.
+        if (auto *tasks = SKSE::GetTaskInterface())
+        {
+            tasks->AddTask([]()
+                           {
+                if (!g_originalDiffuse.empty())
+                {
+                    ApplySeptimTexture(g_originalDiffuse);
+                }
+                g_enabled = false; });
+        }
     }
 
     void Register(sol::state &lua)
