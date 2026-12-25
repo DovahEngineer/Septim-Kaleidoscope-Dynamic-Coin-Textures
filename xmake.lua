@@ -1,6 +1,6 @@
 set_xmakever('3.0.1')
 
-set_project('LuaLoader')
+set_project('Septim-Kaleidoscope-Dynamic-Coin-Textures')
 
 set_version(os.getenv('CLIBDT_PROJECT_VERSION') or '1.0.0')
 
@@ -26,7 +26,7 @@ target('commonlibsse-ng')
     end)
 target_end()
 
-target('LuaLoader')
+target('Septim-Kaleidoscope-Dynamic-Coin-Textures')
     add_cxxflags("/wd4005", { tools = "cl" })
     
     add_deps('commonlibsse-ng')
@@ -37,7 +37,7 @@ target('LuaLoader')
     elseif has_config('skyrim_ae') and not has_config('skyrim_se') then runtime = 'ae'
     elseif has_config('skyrim_se') and not has_config('skyrim_ae') then runtime = 'se' end
     
-    add_rules('commonlibsse-ng.plugin', {name='LuaLoader', author='DovahEngineer', description=os.getenv('CLIBDT_PROJECT_DESCRIPTION') or 'Write mods in Lua.', runtime=runtime})
+    add_rules('commonlibsse-ng.plugin', {name='Septim-Kaleidoscope-Dynamic-Coin-Textures', author='DovahEngineer', description=os.getenv('CLIBDT_PROJECT_DESCRIPTION') or "Bring a touch of enchanted fantasy to Skyrim's Septims with seven vibrant coin textures and mesmerizing kaleidoscopic color cycling, inspired by the magical world of Tamriel..", runtime=runtime})
     
     add_files('src/**.cpp')
     

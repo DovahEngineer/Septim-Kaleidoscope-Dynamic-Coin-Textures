@@ -146,9 +146,9 @@ local function RegisterShouts()
 end
 
 RegisterForEvent("SaveLoaded", function()
-    RegisterShouts()
+    --RegisterShouts()
 end)
 
 RegisterForEvent("DataLoaded", function()
-    --RegisterShouts()
+    RegisterShouts()
 end)

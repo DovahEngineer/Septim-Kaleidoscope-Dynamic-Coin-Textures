@@ -1,9 +1,9 @@
 {
   "schema": 1,
-  "name": "LuaLoader",
+  "name": "Septim-Kaleidoscope-Dynamic-Coin-Textures",
   "version": "1.0.5",
   "author": "DovahEngineer",
-  "description": "Write mods in Lua.",
+  "description": "Bring a touch of enchanted fantasy to Skyrim's Septims with seven vibrant coin textures and mesmerizing kaleidoscopic color cycling, inspired by the magical world of Tamriel..",
   "libraries": {
     "clibutil": {
       "name": "clibutil",
